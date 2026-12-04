@@ -1,0 +1,9 @@
+# Reuse the installed dependencies of lab5/requirements_lab5.txt
+# and lab6/requirements_lab6.txt.
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+pydantic
+pytest
+httpx

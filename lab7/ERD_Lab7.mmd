@@ -1,0 +1,40 @@
+erDiagram
+    products ||--o{ spec_versions : has
+    products ||--o{ order_items : ordered
+    spec_versions ||--o{ variant_nodes : snapshots
+    variant_nodes ||--o| spec_variants : root_of
+    spec_variants o|--o{ order_items : chosen
+    orders ||--o{ order_items : contains
+    orders {
+      integer order_id PK
+      varchar order_number UK
+      date order_date
+      varchar status
+      timestamptz created_at
+    }
+    order_items {
+      integer order_item_id PK
+      integer order_id FK
+      integer position_num
+      integer product_id FK
+      integer variant_id FK
+      numeric quantity
+    }
+    products {
+      integer id_product PK
+      varchar name
+      varchar code UK
+    }
+    spec_versions {
+      integer id_spec_version PK
+      integer product_id FK
+      integer version_num
+    }
+    spec_variants {
+      integer id_variant PK
+      integer root_node_id FK
+    }
+    variant_nodes {
+      integer id_node PK
+      integer spec_version_id FK
+    }
