@@ -489,7 +489,7 @@ def install_bom(app, Base, get_db, Product, Category, Unit, Parameter, ParamType
                 passed[target.code] = str(parent_chosen[source.code])
         return passed
 
-    def expand_impl(db, req: ExpandIn):
+    def expand_impl(db, req: ExpandIn, allow_create_leaf=True):
         qty = positive(req.quantity)
         if (req.product_id is None) == (req.version_id is None):
             fail('Укажите либо product_id, либо version_id')
@@ -501,6 +501,10 @@ def install_bom(app, Base, get_db, Product, Category, Unit, Parameter, ParamType
             if root_v is None:
                 if p.is_composite:
                     fail(f'У составного товара {p.name} пока нет спецификации')
+
+                if not allow_create_leaf:
+                    fail('Для предпросмотра необходима существующая версия спецификации', 404)
+
                 root_v = ensure_leaf(db, p.id_product)
         matched = category_ids(db, req.category_id)
         summary = {}
@@ -665,10 +669,30 @@ def install_bom(app, Base, get_db, Product, Category, Unit, Parameter, ParamType
                 result_v = get_version(db, rule.result_version_id)
             elif rule.result_component_product_id is not None:
                 result_v = ensure_leaf(db, rule.result_component_product_id)
-            if rule.action == 'replace' and result_v is None:
-                fail('Правилу замены требуется новый компонент')
+            if rule.action == 'replace':
+                if result_v is None:
+                    fail('Правилу замены требуется новый компонент')
+
+                target_line = effective(db, v.id_spec_version)[target]
+
+                q = positive(
+                    rule.result_quantity
+                    if rule.result_quantity is not None
+                    else target_line['quantity']
+                )
+
+                integer_quantity(db, product_of_version(db, result_v), q)
+
             if rule.action == 'quantity':
-                positive(rule.result_quantity)
+                q = positive(rule.result_quantity)
+
+                target_line = effective(db, v.id_spec_version)[target]
+
+                component_v = get_version(
+                    db, target_line['component_version_id']
+                )
+
+                integer_quantity(db, product_of_version(db, component_v), q)
             rr = SpecRule(spec_version_id=v.id_spec_version, rule_name=rule.rule_name,
                           action=rule.action, target_item_id=target,
                           result_version_id=result_v.id_spec_version if result_v else None,
@@ -822,9 +846,10 @@ def install_bom(app, Base, get_db, Product, Category, Unit, Parameter, ParamType
     @app.post('/bom/expand')
     def expand(body: ExpandIn, db: Session = Depends(get_db)):
         try:
-            output = expand_impl(db, body)
-            # Auto-created empty versions for simple components are persisted.
-            db.commit()
+            output = expand_impl(
+                db, body, allow_create_leaf=False
+            )
+            db.rollback()
             return output
         except Exception:
             db.rollback()

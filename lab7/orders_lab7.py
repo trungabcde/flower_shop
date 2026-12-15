@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from html import escape
-from typing import Optional
+from typing import Optional, Literal
 
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -27,6 +27,8 @@ class EditOrder(BaseModel):
     order_number: Optional[str] = Field(default=None, min_length=1, max_length=80)
     order_date: Optional[date] = None
 
+class EditOrderStatus(BaseModel):
+    status: Literal["NEW", "IN_PROGRESS", "COMPLETED"]
 
 class NewOrderItem(BaseModel):
     product_id: int = Field(gt=0)
@@ -278,6 +280,23 @@ def install_orders(app, Base, get_db, Product, Unit, Parameter, EnumValue, Param
             o.order_date = body.order_date
         try:
             db.commit()
+            return detail(db, o)
+        except Exception:
+            db.rollback()
+            raise
+
+    @app.patch('/api/orders/{order_id}/status', tags=['Lab 7 - Orders'])
+    def change_order_status(
+        order_id: int,
+        body: EditOrderStatus,
+        db: Session = Depends(get_db)
+    ):
+        o = order(db, order_id)
+        o.status = body.status
+
+        try:
+            db.commit()
+            db.refresh(o)
             return detail(db, o)
         except Exception:
             db.rollback()
